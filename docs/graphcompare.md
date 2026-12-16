@@ -63,6 +63,9 @@ Candidate = INTEGRATION, the instance under test.
    - Typed decoding of `matchingRules` drops any rule fields CVO's
      `ClusterCondition` type doesn't know; forward-compatible rule fields are
      NOT compared. Accepted consequence of decision 9 (Task 1 review).
+   - Conditional-edge From/To versions are normalised with `ParseTolerant`
+     (`4.1` == `4.1.0`, `v4.1.0` == `4.1.0`) so non-canonical input still
+     matches its node (Task 2, from Task 1 review).
    - Dependency weight accepted by user: direct import pulls CVO's module
      (openshift/api, library-go, …). Pin to a pseudo-version of master at
      review time (local clone at 85a631911).
