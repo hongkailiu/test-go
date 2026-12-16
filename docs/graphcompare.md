@@ -28,8 +28,12 @@ Candidate = INTEGRATION, the instance under test.
    fails the run. (User-confirmed.)
 5. **Versions of interest**: env var `CINCINNATI_COMPARE_VERSION`,
    comma-separated **full release versions** (e.g. `4.19.2`), exact match.
-   Invalid or unknown-on-both-sides values are a **usage error** (fail fast
-   with a clear message), not a diff. Default empty = all nodes.
+   A version absent from both graphs of a combo skips that combo with a
+   note; if the version is absent from **every** combo in the run, that is
+   a **usage error** (fail with a clear message), not a diff. Default
+   empty = all nodes. (Clarified after Task 4 review: per-combo fail-fast
+   would make version scoping unusable with prefix channels like the
+   default `stable`.)
 6. **Zero-expansion is a hard error**: if a bare prefix expands to zero
    channels (e.g. graph-data layout changed or a filter bug), the run fails
    loudly. Literal channel tokens are **not** validated; a literal typo yields
