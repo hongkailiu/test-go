@@ -3,13 +3,14 @@ module github.com/hongkailiu/test-go
 go 1.26.6
 
 require (
+	github.com/blang/semver/v4 v4.0.0
 	github.com/openshift/api v0.0.0-20261104183729-466bb3f06d6e
 	github.com/openshift/cluster-version-operator v1.0.1-0.20261109182113-85a631911094
 	golang.org/x/mod v0.37.0
+	k8s.io/apimachinery v0.37.1
 )
 
 require (
-	github.com/blang/semver/v4 v4.0.0 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
 	github.com/emicklei/go-restful/v3 v3.13.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.2 // indirect
@@ -47,7 +48,6 @@ require (
 	gopkg.in/evanphx/json-patch.v4 v4.13.0 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	k8s.io/api v0.37.1 // indirect
-	k8s.io/apimachinery v0.37.1 // indirect
 	k8s.io/client-go v0.37.1 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
 	k8s.io/kube-openapi v0.0.0-20260721132016-d427ff9ee9ad // indirect

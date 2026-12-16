@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	blangsemver "github.com/blang/semver/v4"
 	configv1 "github.com/openshift/api/config/v1"
 	"golang.org/x/mod/semver"
 
@@ -55,7 +56,20 @@ type Result struct {
 	Arch          string
 	Version       string // version of interest, or "" when comparing all nodes
 	ComparedNodes int
-	Diffs         []Diff
+	// BothEmpty is true when both graphs have no nodes at all, which is
+	// legitimate for e.g. legacy channels and counts as a pass.
+	BothEmpty bool
+	Diffs     []Diff
+}
+
+// UsageError reports a caller mistake, as opposed to a difference between
+// the graphs: the requested versions exist in neither graph.
+type UsageError struct {
+	MissingVersions []string
+}
+
+func (e *UsageError) Error() string {
+	return "requested version(s) not found in either graph: " + strings.Join(e.MissingVersions, ", ")
 }
 
 // OK reports whether the two graphs are equivalent for the requested
@@ -119,19 +133,31 @@ func newIndex(g *cincinnati.Graph) (*index, error) {
 			risks[entry.key] = entry
 		}
 		for _, edge := range ce.Edges {
-			if idx.cond[edge.From] == nil {
-				idx.cond[edge.From] = map[string]map[string]riskEntry{}
+			from, to := normalizeVersion(edge.From), normalizeVersion(edge.To)
+			if idx.cond[from] == nil {
+				idx.cond[from] = map[string]map[string]riskEntry{}
 			}
-			if idx.cond[edge.From][edge.To] == nil {
-				idx.cond[edge.From][edge.To] = map[string]riskEntry{}
+			if idx.cond[from][to] == nil {
+				idx.cond[from][to] = map[string]riskEntry{}
 			}
 			for k, v := range risks {
-				idx.cond[edge.From][edge.To][k] = v
+				idx.cond[from][to][k] = v
 			}
 		}
 	}
 
 	return idx, nil
+}
+
+// normalizeVersion renders a version string the way node keys are rendered
+// (blang semver String()), falling back to the raw string when it does not
+// parse.
+func normalizeVersion(v string) string {
+	parsed, err := blangsemver.ParseTolerant(v)
+	if err != nil {
+		return v
+	}
+	return parsed.String()
 }
 
 // newRiskEntry keys a risk by its intent (URL, name, message, matching
@@ -171,18 +197,33 @@ func canonicalJSON(value any) (string, error) {
 // given node versions; empty means all nodes present in either graph.
 //
 // Metadata and node ordering are intentionally not compared.
-func Compare(channel, arch string, reference, candidate *cincinnati.Graph, versionsOfInterest []string) *Result {
+//
+// The error is non-nil for malformed graphs and for usage errors
+// (*UsageError: a requested version is in neither graph); it is always
+// fatal and the Result is nil.
+func Compare(channel, arch string, reference, candidate *cincinnati.Graph, versionsOfInterest []string) (*Result, error) {
 	res := &Result{Channel: channel, Arch: arch}
 
-	refIdx, refErr := newIndex(reference)
-	candIdx, candErr := newIndex(candidate)
-	if refErr != nil {
-		res.Diffs = append(res.Diffs, Diff{Kind: NodeMissing, Detail: "reference graph invalid: " + refErr.Error()})
-		return res
+	refIdx, err := newIndex(reference)
+	if err != nil {
+		return nil, fmt.Errorf("reference graph invalid: %w", err)
 	}
-	if candErr != nil {
-		res.Diffs = append(res.Diffs, Diff{Kind: NodeMissing, Detail: "candidate graph invalid: " + candErr.Error()})
-		return res
+	candIdx, err := newIndex(candidate)
+	if err != nil {
+		return nil, fmt.Errorf("candidate graph invalid: %w", err)
+	}
+	res.BothEmpty = len(refIdx.nodes) == 0 && len(candIdx.nodes) == 0
+
+	var missing []string
+	for _, v := range versionsOfInterest {
+		_, inRef := refIdx.nodes[v]
+		_, inCand := candIdx.nodes[v]
+		if !inRef && !inCand {
+			missing = append(missing, v)
+		}
+	}
+	if len(missing) > 0 {
+		return nil, &UsageError{MissingVersions: missing}
 	}
 
 	scope := versionsOfInterest
@@ -206,7 +247,7 @@ func Compare(channel, arch string, reference, candidate *cincinnati.Graph, versi
 		res.Diffs = append(res.Diffs, compareNode(v, refIdx, candIdx)...)
 	}
 
-	return res
+	return res, nil
 }
 
 func compareNode(v string, ref, cand *index) []Diff {
