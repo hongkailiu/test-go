@@ -24,7 +24,7 @@
 - Diff output per combo capped at 50 entries, then "+N more".
 - Sequential fetching; no concurrency.
 - No CI wiring; deliverable is tool + docs.
-- Commit after every task; commit messages end with the two trailers required by AGENTS.md (`Co-Authored-By: Inkling-2-Small <noreply@thinkingmachines.ai>` and `Agent: OpenCode`).
+- Commit after every task. Commit-message trailers follow the repo/harness AGENTS.md (not restated here).
 
 ## Review Focus
 
@@ -66,10 +66,7 @@ Failure modes the spec implies but no happy-path task exercises — most likely 
 
 ```bash
 git add docs/graphcompare.md docs/superpowers/plans/2026-12-16-graphcompare.md
-git commit -m "docs: add graphcompare spec and implementation plan
-
-Co-Authored-By: Inkling-2-Small <noreply@thinkingmachines.ai>
-Agent: OpenCode"
+git commit -m "docs: add graphcompare spec and implementation plan"
 ```
 
 - [ ] **Step 2: Add the CVO dependency, pinned to the reviewed commit**
@@ -101,10 +98,7 @@ Expected: success. Fix compile fallout only — no behavior changes, no new feat
 
 ```bash
 git add go.mod go.sum pkg/graphcompare/graph.go pkg/graphcompare/compare.go
-git commit -m "graphcompare: reuse CVO cincinnati graph types
-
-Co-Authored-By: Inkling-2-Small <noreply@thinkingmachines.ai>
-Agent: OpenCode"
+git commit -m "graphcompare: reuse CVO cincinnati graph types"
 ```
 
 ---
@@ -156,10 +150,7 @@ Expected: PASS (all 11).
 
 ```bash
 git add pkg/graphcompare/compare.go pkg/graphcompare/compare_test.go
-git commit -m "graphcompare: usage errors, BothEmpty detection, strict compare tests
-
-Co-Authored-By: Inkling-2-Small <noreply@thinkingmachines.ai>
-Agent: OpenCode"
+git commit -m "graphcompare: usage errors, BothEmpty detection, strict compare tests"
 ```
 
 ---
@@ -207,10 +198,7 @@ Expected: PASS.
 
 ```bash
 git add pkg/graphcompare/channels.go pkg/graphcompare/channels_test.go pkg/graphcompare/config.go pkg/graphcompare/config_test.go
-git commit -m "graphcompare: channel prefix expansion and env config
-
-Co-Authored-By: Inkling-2-Small <noreply@thinkingmachines.ai>
-Agent: OpenCode"
+git commit -m "graphcompare: channel prefix expansion and env config"
 ```
 
 ---
@@ -255,10 +243,7 @@ Expected: `TestGraphCompare` skips; all unit tests PASS.
 
 ```bash
 git add pkg/graphcompare/report.go pkg/graphcompare/report_test.go pkg/graphcompare/integration_test.go
-git commit -m "graphcompare: report rendering and gated integration test
-
-Co-Authored-By: Inkling-2-Small <noreply@thinkingmachines.ai>
-Agent: OpenCode"
+git commit -m "graphcompare: report rendering and gated integration test"
 ```
 
 ---
@@ -281,8 +266,5 @@ If the machine has no network or the user prefers, skip and note it.
 
 ```bash
 git add README.md
-git commit -m "graphcompare: document running the comparison tool
-
-Co-Authored-By: Inkling-2-Small <noreply@thinkingmachines.ai>
-Agent: OpenCode"
+git commit -m "graphcompare: document running the comparison tool"
 ```
