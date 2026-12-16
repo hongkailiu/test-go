@@ -40,6 +40,10 @@ const (
 	RiskMissing DiffKind = "risk-missing"
 	// RiskExtra mirrors RiskMissing, from the reference's perspective.
 	RiskExtra DiffKind = "risk-extra"
+	// OrphanConditionalEdge means a conditional edge endpoint is not a node
+	// of the graph that carries the edge, and the other graph does not
+	// have the same orphan endpoint.
+	OrphanConditionalEdge DiffKind = "conditional-edge-orphan"
 )
 
 // Diff is a single discrepancy attributed to one side. Side is
@@ -59,7 +63,10 @@ type Result struct {
 	// BothEmpty is true when both graphs have no nodes at all, which is
 	// legitimate for e.g. legacy channels and counts as a pass.
 	BothEmpty bool
-	Diffs     []Diff
+	// SkippedVersions lists requested versions that exist in neither graph
+	// and so were not compared, sorted; nil when nothing was skipped.
+	SkippedVersions []string
+	Diffs           []Diff
 }
 
 // UsageError reports a caller mistake, as opposed to a difference between
@@ -82,6 +89,8 @@ type index struct {
 	nodes  map[string]cincinnati.Node
 	uncond map[string]map[string]bool                 // from -> to -> present
 	cond   map[string]map[string]map[string]riskEntry // from -> to -> riskKey -> risk
+	// orphans holds conditional edge endpoints that are not nodes.
+	orphans map[string]bool
 }
 
 type riskEntry struct {
@@ -91,9 +100,10 @@ type riskEntry struct {
 
 func newIndex(g *cincinnati.Graph) (*index, error) {
 	idx := &index{
-		nodes:  make(map[string]cincinnati.Node, len(g.Nodes)),
-		uncond: make(map[string]map[string]bool, len(g.Nodes)),
-		cond:   make(map[string]map[string]map[string]riskEntry, len(g.Nodes)),
+		nodes:   make(map[string]cincinnati.Node, len(g.Nodes)),
+		uncond:  make(map[string]map[string]bool, len(g.Nodes)),
+		cond:    make(map[string]map[string]map[string]riskEntry, len(g.Nodes)),
+		orphans: map[string]bool{},
 	}
 
 	for i, n := range g.Nodes {
@@ -134,6 +144,11 @@ func newIndex(g *cincinnati.Graph) (*index, error) {
 		}
 		for _, edge := range ce.Edges {
 			from, to := normalizeVersion(edge.From), normalizeVersion(edge.To)
+			for _, endpoint := range []string{from, to} {
+				if _, ok := idx.nodes[endpoint]; !ok {
+					idx.orphans[endpoint] = true
+				}
+			}
 			if idx.cond[from] == nil {
 				idx.cond[from] = map[string]map[string]riskEntry{}
 			}
@@ -199,7 +214,7 @@ func canonicalJSON(value any) (string, error) {
 // Metadata and node ordering are intentionally not compared.
 //
 // The error is non-nil for malformed graphs and for usage errors
-// (*UsageError: a requested version is in neither graph); it is always
+// (*UsageError: none of the requested versions is in either graph); it is always
 // fatal and the Result is nil.
 func Compare(channel, arch string, reference, candidate *cincinnati.Graph, versionsOfInterest []string) (*Result, error) {
 	res := &Result{Channel: channel, Arch: arch}
@@ -214,20 +229,25 @@ func Compare(channel, arch string, reference, candidate *cincinnati.Graph, versi
 	}
 	res.BothEmpty = len(refIdx.nodes) == 0 && len(candIdx.nodes) == 0
 
-	var missing []string
+	var scope, missing []string
 	for _, v := range versionsOfInterest {
 		_, inRef := refIdx.nodes[v]
 		_, inCand := candIdx.nodes[v]
-		if !inRef && !inCand {
+		if inRef || inCand {
+			scope = append(scope, v)
+		} else {
 			missing = append(missing, v)
 		}
 	}
-	if len(missing) > 0 {
+	if len(versionsOfInterest) > 0 && len(scope) == 0 {
 		return nil, &UsageError{MissingVersions: missing}
 	}
+	if len(missing) > 0 {
+		sortVersions(missing)
+		res.SkippedVersions = missing
+	}
 
-	scope := versionsOfInterest
-	if len(scope) == 0 {
+	if len(versionsOfInterest) == 0 {
 		seen := map[string]bool{}
 		for v := range refIdx.nodes {
 			seen[v] = true
@@ -246,8 +266,25 @@ func Compare(channel, arch string, reference, candidate *cincinnati.Graph, versi
 		res.ComparedNodes++
 		res.Diffs = append(res.Diffs, compareNode(v, refIdx, candIdx)...)
 	}
+	res.Diffs = append(res.Diffs, compareOrphans(refIdx, candIdx)...)
 
 	return res, nil
+}
+
+// compareOrphans reports conditional edge endpoints that are not nodes in
+// exactly one of the graphs. It is structural validation and does not
+// depend on version scoping.
+func compareOrphans(ref, cand *index) []Diff {
+	var diffs []Diff
+	for _, v := range unionKeys(ref.orphans, cand.orphans) {
+		switch {
+		case ref.orphans[v] && !cand.orphans[v]:
+			diffs = append(diffs, Diff{Kind: OrphanConditionalEdge, Version: v, Detail: fmt.Sprintf("conditional edge endpoint %s is not a node in the %s graph", v, "reference")})
+		case !ref.orphans[v] && cand.orphans[v]:
+			diffs = append(diffs, Diff{Kind: OrphanConditionalEdge, Version: v, Detail: fmt.Sprintf("conditional edge endpoint %s is not a node in the %s graph", v, "candidate")})
+		}
+	}
+	return diffs
 }
 
 func compareNode(v string, ref, cand *index) []Diff {

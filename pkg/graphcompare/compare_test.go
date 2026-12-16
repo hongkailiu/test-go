@@ -383,3 +383,75 @@ func TestCompareVersionScoping(t *testing.T) {
 		t.Errorf("Version = %q, want 4.1.1", scoped.Diffs[0].Version)
 	}
 }
+
+func TestCompareVersionsPartiallyPresent(t *testing.T) {
+	g := testGraph(t, baseNodes(), nil, nil)
+
+	res := mustCompare(t, g, g, []string{"4.1.1", "4.99.1"})
+	if res.ComparedNodes != 1 {
+		t.Errorf("ComparedNodes = %d, want 1", res.ComparedNodes)
+	}
+	if got := strings.Join(res.SkippedVersions, ","); got != "4.99.1" {
+		t.Errorf("SkippedVersions = %v, want [4.99.1]", res.SkippedVersions)
+	}
+	if !res.OK() {
+		t.Errorf("diffs = %+v, want none", res.Diffs)
+	}
+
+	res = mustCompare(t, g, g, []string{"4.1.1", "4.1.2"})
+	if res.SkippedVersions != nil {
+		t.Errorf("SkippedVersions = %v, want nil", res.SkippedVersions)
+	}
+
+	// Present on one side only still counts as present and is a diff.
+	partial := testGraph(t, baseNodes()[:2], nil, nil)
+	res = mustCompare(t, g, partial, []string{"4.1.2", "4.99.1"})
+	requireKinds(t, res, NodeMissing)
+	if res.SkippedVersions == nil || res.SkippedVersions[0] != "4.99.1" {
+		t.Errorf("SkippedVersions = %v, want [4.99.1]", res.SkippedVersions)
+	}
+}
+
+func TestCompareAllRequestedVersionsMissingUsageError(t *testing.T) {
+	g := testGraph(t, baseNodes(), nil, nil)
+
+	_, err := Compare("stable-4.1", "amd64", g, g, []string{"4.99.1", "4.98.0"})
+	var usage *UsageError
+	if !errors.As(err, &usage) {
+		t.Fatalf("want *UsageError, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "4.99.1") || !strings.Contains(err.Error(), "4.98.0") {
+		t.Errorf("error should name both versions: %v", err)
+	}
+	if len(usage.MissingVersions) != 2 {
+		t.Errorf("MissingVersions = %v, want 2 entries", usage.MissingVersions)
+	}
+}
+
+func TestCompareOrphanConditionalEdge(t *testing.T) {
+	plain := testGraph(t, baseNodes(), nil, nil)
+	orphan := func() *cincinnati.Graph {
+		return testGraph(t, baseNodes(), nil, []cincinnati.ConditionalEdges{condEdges("4.9.9", "4.1.1", testRisk("RiskA"))})
+	}
+
+	res := mustCompare(t, plain, orphan(), nil)
+	requireKinds(t, res, OrphanConditionalEdge)
+	if d := res.Diffs[0]; d.Version != "4.9.9" || !strings.Contains(d.Detail, "candidate") {
+		t.Errorf("diff = %+v, want version 4.9.9 naming candidate", d)
+	}
+
+	// Independent of version scoping.
+	res = mustCompare(t, plain, orphan(), []string{"4.1.0"})
+	requireKinds(t, res, OrphanConditionalEdge)
+
+	res = mustCompare(t, orphan(), orphan(), nil)
+	if !res.OK() {
+		t.Errorf("same orphan on both sides: diffs = %+v, want none", res.Diffs)
+	}
+
+	res = mustCompare(t, orphan(), plain, nil)
+	requireKinds(t, res, OrphanConditionalEdge)
+	if d := res.Diffs[0]; d.Version != "4.9.9" || !strings.Contains(d.Detail, "reference") {
+		t.Errorf("diff = %+v, want version 4.9.9 naming reference", d)
+	}
+}

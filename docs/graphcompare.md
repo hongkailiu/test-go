@@ -101,6 +101,13 @@ Candidate = INTEGRATION, the instance under test.
   `url + name + message + canonical(matchingRules JSON)`; `risksKey` ignored.
 - Requesting a version present on neither side — or an invalid full-version
   string — is a usage error (decision 5), not a diff.
+- With several requested versions, each channel×arch combination compares the
+  ones it contains and records the rest as skipped; it is a usage error only
+  when none are present. The run fails if a requested version was compared in
+  no combination at all.
+- Conditional edge endpoints that are not nodes are compared as the symmetric
+  difference of the two graphs' orphan endpoint sets (`conditional-edge-orphan`),
+  independent of version scoping.
 - HTTP client timeout 60s; 64 MiB body limit; User-Agent `cincinnati-graphcompare`.
 - Sequential fetching (no concurrency).
 - Diff output per query is capped (first ~50 diffs, then a "+N more" line) so a
