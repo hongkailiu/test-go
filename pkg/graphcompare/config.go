@@ -44,21 +44,13 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	return cfg, nil
 }
 
-// canonicalFullVersion requires an explicit major.minor.patch (so "4.19" is
-// rejected rather than relaxed to 4.19.0) and returns the form used for
-// graph node keys.
+// canonicalFullVersion requires a strict, canonical full semver (X.Y.Z with
+// optional pre-release/build) and returns the form used for graph node keys.
+// Non-canonical forms such as "v4.19.2", "4.19" or "4.19.02" are rejected.
 func canonicalFullVersion(v string) (string, error) {
-	s := strings.TrimPrefix(v, "v")
-	core := s
-	if i := strings.IndexAny(s, "-+"); i >= 0 {
-		core = s[:i]
-	}
-	if strings.Count(core, ".") != 2 {
-		return "", fmt.Errorf("%q is not a full release version (expected e.g. 4.19.2)", v)
-	}
-	parsed, err := blangsemver.ParseTolerant(s)
+	parsed, err := blangsemver.Parse(v)
 	if err != nil {
-		return "", fmt.Errorf("%q is not a valid release version: %w", v, err)
+		return "", fmt.Errorf("%q is not a full release version (expected e.g. 4.19.2): %w", v, err)
 	}
 	return parsed.String(), nil
 }

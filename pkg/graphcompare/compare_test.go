@@ -268,18 +268,29 @@ func TestCompareReorderedRisksAndEdges(t *testing.T) {
 	}
 }
 
-func TestCompareConditionalEdgeVersionsNormalised(t *testing.T) {
+func TestCompareConditionalEdgeVersionsStrict(t *testing.T) {
 	ref := testGraph(t, baseNodes(), nil, []cincinnati.ConditionalEdges{condEdges("4.1.0", "4.1.1", testRisk("A"))})
 	cand := testGraph(t, baseNodes(), nil, []cincinnati.ConditionalEdges{condEdges("v4.1.0", "4.1.1", testRisk("A"))})
 
+	// Non-canonical conditional-edge versions are not tolerated: the edge is
+	// treated as an orphan and surfaces as a diff.
 	res := mustCompare(t, ref, cand, nil)
-	if !res.OK() {
-		t.Fatalf("non-canonical conditional-edge version must match its node, got diffs: %+v", res.Diffs)
+	kinds := map[DiffKind]int{}
+	for _, d := range res.Diffs {
+		kinds[d.Kind]++
+	}
+	if kinds[OrphanConditionalEdge] != 1 {
+		t.Errorf("orphan diffs = %d, want 1: %+v", kinds[OrphanConditionalEdge], res.Diffs)
+	}
+	if kinds[ConditionalMissing] != 1 {
+		t.Errorf("conditional-missing diffs = %d, want 1: %+v", kinds[ConditionalMissing], res.Diffs)
 	}
 
-	res = mustCompare(t, ref, cand, []string{"4.1.0"})
+	// Canonical full versions round-trip unchanged and compare equal.
+	candOK := testGraph(t, baseNodes(), nil, []cincinnati.ConditionalEdges{condEdges("4.1.0", "4.1.1", testRisk("A"))})
+	res = mustCompare(t, ref, candOK, []string{"4.1.0"})
 	if !res.OK() {
-		t.Fatalf("scoped: got diffs: %+v", res.Diffs)
+		t.Fatalf("scoped canonical versions: got diffs: %+v", res.Diffs)
 	}
 }
 

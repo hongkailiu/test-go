@@ -53,7 +53,7 @@ func TestConfigParsing(t *testing.T) {
 }
 
 func TestConfigInvalidVersion(t *testing.T) {
-	for _, v := range []string{"4.19", "not-a-version", "4", "4.19.2,4.19", "v4.19", "4.19.x"} {
+	for _, v := range []string{"4.19", "not-a-version", "4", "4.19.2,4.19", "v4.19", "4.19.x", "v4.19.2", "4.19.02"} {
 		_, err := ConfigFromEnv(envFrom(map[string]string{"CINCINNATI_COMPARE_VERSION": v}))
 		if err == nil {
 			t.Errorf("version %q: expected error", v)
@@ -81,14 +81,20 @@ func TestConfigInvalidVersion(t *testing.T) {
 
 func TestConfigVersionsCanonicalised(t *testing.T) {
 	cfg, err := ConfigFromEnv(envFrom(map[string]string{
-		"CINCINNATI_COMPARE_VERSION": "v4.19.2, 4.19.20, 4.19.3-rc.1, 4.19.02",
+		"CINCINNATI_COMPARE_VERSION": "4.19.20, 4.19.3-rc.1",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"4.19.2", "4.19.20", "4.19.3-rc.1"}
+	want := []string{"4.19.20", "4.19.3-rc.1"}
 	if !reflect.DeepEqual(cfg.Versions, want) {
 		t.Fatalf("got %v, want %v", cfg.Versions, want)
+	}
+
+	for _, v := range []string{"v4.19.2", "4.19.02"} {
+		if _, err := ConfigFromEnv(envFrom(map[string]string{"CINCINNATI_COMPARE_VERSION": v})); err == nil {
+			t.Errorf("version %q: expected error (non-canonical form)", v)
+		}
 	}
 }
 
@@ -96,7 +102,7 @@ func TestConfigDedupes(t *testing.T) {
 	cfg, err := ConfigFromEnv(envFrom(map[string]string{
 		"CINCINNATI_COMPARE_CHANNEL": "stable, fast-4.20, stable,fast-4.20",
 		"CINCINNATI_COMPARE_ARCH":    "multi,amd64, multi",
-		"CINCINNATI_COMPARE_VERSION": "4.19.2, v4.19.2, 4.19.3, 4.19.2",
+		"CINCINNATI_COMPARE_VERSION": "4.19.2, 4.19.3, 4.19.2",
 	}))
 	if err != nil {
 		t.Fatal(err)

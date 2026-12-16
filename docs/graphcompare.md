@@ -67,9 +67,11 @@ Candidate = INTEGRATION, the instance under test.
    - Typed decoding of `matchingRules` drops any rule fields CVO's
      `ClusterCondition` type doesn't know; forward-compatible rule fields are
      NOT compared. Accepted consequence of decision 9 (Task 1 review).
-   - Conditional-edge From/To versions are normalised with `ParseTolerant`
-     (`4.1` == `4.1.0`, `v4.1.0` == `4.1.0`) so non-canonical input still
-     matches its node (Task 2, from Task 1 review).
+   - Conditional-edge From/To versions are normalised with a **strict**
+     `blang/semver` `Parse` (canonical X.Y.Z(-pre)(+build) only); unparseable
+     input falls back to the raw string and surfaces as an orphan-edge diff.
+     Config versions (`CINCINNATI_COMPARE_VERSION`) are likewise strict —
+     `v4.19.2` and `4.19.02` are rejected (decision 5).
    - Dependency weight accepted by user: direct import pulls CVO's module
      (openshift/api, library-go, …). Pin to a pseudo-version of master at
      review time (local clone at 85a631911).

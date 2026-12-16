@@ -166,9 +166,11 @@ func newIndex(g *cincinnati.Graph) (*index, error) {
 
 // normalizeVersion renders a version string the way node keys are rendered
 // (blang semver String()), falling back to the raw string when it does not
-// parse.
+// parse as a strict, full semver. The graph always serves canonical
+// X.Y.Z(-pre)(+build) versions, so tolerance buys nothing and would only
+// weaken strict comparison.
 func normalizeVersion(v string) string {
-	parsed, err := blangsemver.ParseTolerant(v)
+	parsed, err := blangsemver.Parse(v)
 	if err != nil {
 		return v
 	}
