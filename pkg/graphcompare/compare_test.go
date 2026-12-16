@@ -272,23 +272,17 @@ func TestCompareConditionalEdgeVersionsStrict(t *testing.T) {
 	ref := testGraph(t, baseNodes(), nil, []cincinnati.ConditionalEdges{condEdges("4.1.0", "4.1.1", testRisk("A"))})
 	cand := testGraph(t, baseNodes(), nil, []cincinnati.ConditionalEdges{condEdges("v4.1.0", "4.1.1", testRisk("A"))})
 
-	// Non-canonical conditional-edge versions are not tolerated: the edge is
-	// treated as an orphan and surfaces as a diff.
-	res := mustCompare(t, ref, cand, nil)
-	kinds := map[DiffKind]int{}
-	for _, d := range res.Diffs {
-		kinds[d.Kind]++
-	}
-	if kinds[OrphanConditionalEdge] != 1 {
-		t.Errorf("orphan diffs = %d, want 1: %+v", kinds[OrphanConditionalEdge], res.Diffs)
-	}
-	if kinds[ConditionalMissing] != 1 {
-		t.Errorf("conditional-missing diffs = %d, want 1: %+v", kinds[ConditionalMissing], res.Diffs)
+	// Non-canonical conditional-edge versions are not tolerated: the
+	// candidate graph is rejected as invalid (hard error).
+	if _, err := Compare("stable-4.1", "amd64", ref, cand, nil); err == nil {
+		t.Fatal("expected error for non-canonical conditional-edge version, got nil")
+	} else if !strings.Contains(err.Error(), "v4.1.0") {
+		t.Fatalf("error should name the offending endpoint: %v", err)
 	}
 
 	// Canonical full versions round-trip unchanged and compare equal.
 	candOK := testGraph(t, baseNodes(), nil, []cincinnati.ConditionalEdges{condEdges("4.1.0", "4.1.1", testRisk("A"))})
-	res = mustCompare(t, ref, candOK, []string{"4.1.0"})
+	res := mustCompare(t, ref, candOK, []string{"4.1.0"})
 	if !res.OK() {
 		t.Fatalf("scoped canonical versions: got diffs: %+v", res.Diffs)
 	}
@@ -445,24 +439,35 @@ func TestCompareOrphanConditionalEdge(t *testing.T) {
 		return testGraph(t, baseNodes(), nil, []cincinnati.ConditionalEdges{condEdges("4.9.9", "4.1.1", testRisk("RiskA"))})
 	}
 
-	res := mustCompare(t, plain, orphan(), nil)
-	requireKinds(t, res, OrphanConditionalEdge)
-	if d := res.Diffs[0]; d.Version != "4.9.9" || !strings.Contains(d.Detail, "candidate") {
-		t.Errorf("diff = %+v, want version 4.9.9 naming candidate", d)
+	// Orphan in the candidate: hard error, names the endpoint.
+	_, err := Compare("stable-4.1", "amd64", plain, orphan(), nil)
+	if err == nil {
+		t.Fatal("expected error for candidate orphan, got nil")
+	}
+	if !strings.Contains(err.Error(), "4.9.9") {
+		t.Errorf("error should name the orphan endpoint: %v", err)
+	}
+	if !strings.Contains(err.Error(), "candidate") {
+		t.Errorf("error should name the side: %v", err)
 	}
 
 	// Independent of version scoping.
-	res = mustCompare(t, plain, orphan(), []string{"4.1.0"})
-	requireKinds(t, res, OrphanConditionalEdge)
-
-	res = mustCompare(t, orphan(), orphan(), nil)
-	if !res.OK() {
-		t.Errorf("same orphan on both sides: diffs = %+v, want none", res.Diffs)
+	if _, err := Compare("stable-4.1", "amd64", plain, orphan(), []string{"4.1.0"}); err == nil {
+		t.Fatal("expected error for candidate orphan (scoped), got nil")
 	}
 
-	res = mustCompare(t, orphan(), plain, nil)
-	requireKinds(t, res, OrphanConditionalEdge)
-	if d := res.Diffs[0]; d.Version != "4.9.9" || !strings.Contains(d.Detail, "reference") {
-		t.Errorf("diff = %+v, want version 4.9.9 naming reference", d)
+	// Orphan in the reference: also a hard error.
+	_, err = Compare("stable-4.1", "amd64", orphan(), plain, nil)
+	if err == nil {
+		t.Fatal("expected error for reference orphan, got nil")
+	}
+	if !strings.Contains(err.Error(), "reference") {
+		t.Errorf("error should name the side: %v", err)
+	}
+
+	// Orphan on both sides: hard error too — a cloud signal, not a
+	// tolerated symmetry.
+	if _, err := Compare("stable-4.1", "amd64", orphan(), orphan(), nil); err == nil {
+		t.Fatal("expected error for orphan on both sides, got nil")
 	}
 }

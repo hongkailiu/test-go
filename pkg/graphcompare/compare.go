@@ -40,10 +40,6 @@ const (
 	RiskMissing DiffKind = "risk-missing"
 	// RiskExtra mirrors RiskMissing, from the reference's perspective.
 	RiskExtra DiffKind = "risk-extra"
-	// OrphanConditionalEdge means a conditional edge endpoint is not a node
-	// of the graph that carries the edge, and the other graph does not
-	// have the same orphan endpoint.
-	OrphanConditionalEdge DiffKind = "conditional-edge-orphan"
 )
 
 // Diff is a single discrepancy attributed to one side. Side is
@@ -161,6 +157,15 @@ func newIndex(g *cincinnati.Graph) (*index, error) {
 		}
 	}
 
+	if len(idx.orphans) > 0 {
+		names := make([]string, 0, len(idx.orphans))
+		for v := range idx.orphans {
+			names = append(names, v)
+		}
+		sort.Strings(names)
+		return nil, fmt.Errorf("conditional edge endpoint(s) not present as nodes: %s", strings.Join(names, ", "))
+	}
+
 	return idx, nil
 }
 
@@ -268,25 +273,8 @@ func Compare(channel, arch string, reference, candidate *cincinnati.Graph, versi
 		res.ComparedNodes++
 		res.Diffs = append(res.Diffs, compareNode(v, refIdx, candIdx)...)
 	}
-	res.Diffs = append(res.Diffs, compareOrphans(refIdx, candIdx)...)
 
 	return res, nil
-}
-
-// compareOrphans reports conditional edge endpoints that are not nodes in
-// exactly one of the graphs. It is structural validation and does not
-// depend on version scoping.
-func compareOrphans(ref, cand *index) []Diff {
-	var diffs []Diff
-	for _, v := range unionKeys(ref.orphans, cand.orphans) {
-		switch {
-		case ref.orphans[v] && !cand.orphans[v]:
-			diffs = append(diffs, Diff{Kind: OrphanConditionalEdge, Version: v, Detail: fmt.Sprintf("conditional edge endpoint %s is not a node in the %s graph", v, "reference")})
-		case !ref.orphans[v] && cand.orphans[v]:
-			diffs = append(diffs, Diff{Kind: OrphanConditionalEdge, Version: v, Detail: fmt.Sprintf("conditional edge endpoint %s is not a node in the %s graph", v, "candidate")})
-		}
-	}
-	return diffs
 }
 
 func compareNode(v string, ref, cand *index) []Diff {

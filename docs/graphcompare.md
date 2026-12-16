@@ -69,7 +69,8 @@ Candidate = INTEGRATION, the instance under test.
      NOT compared. Accepted consequence of decision 9 (Task 1 review).
    - Conditional-edge From/To versions are normalised with a **strict**
      `blang/semver` `Parse` (canonical X.Y.Z(-pre)(+build) only); unparseable
-     input falls back to the raw string and surfaces as an orphan-edge diff.
+     input falls back to the raw string and is then caught by the orphan
+     check.
      Config versions (`CINCINNATI_COMPARE_VERSION`) are likewise strict —
      `v4.19.2` and `4.19.02` are rejected (decision 5).
    - Dependency weight accepted by user: direct import pulls CVO's module
@@ -107,9 +108,10 @@ Candidate = INTEGRATION, the instance under test.
   ones it contains and records the rest as skipped; it is a usage error only
   when none are present. The run fails if a requested version was compared in
   no combination at all.
-- Conditional edge endpoints that are not nodes are compared as the symmetric
-  difference of the two graphs' orphan endpoint sets (`conditional-edge-orphan`),
-  independent of version scoping.
+- Conditional edge endpoints that are not nodes are a **hard error**:
+  `Compare` fails that combo with a message naming the endpoint(s),
+  independent of version scoping. No symmetric tolerance — any occurrence
+  is a signal (user-directed change).
 - HTTP client timeout 60s; 64 MiB body limit; User-Agent `cincinnati-graphcompare`.
 - Sequential fetching (no concurrency).
 - Diff output per query is capped (first ~50 diffs, then a "+N more" line) so a
