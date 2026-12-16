@@ -1,7 +1,6 @@
 # Cincinnati instance comparison tool — design
 
-Status: design updated with review answers and CVO-type reuse; awaiting user approval.
-Implementation started (not committed).
+Status: approved by user; implementation in progress.
 Branch: `cincinnati-go-v2` (orphaned root commit `bf6d7548` "Add empty README.md";
 `README.md` intentionally empty at user's request).
 
@@ -61,6 +60,9 @@ Candidate = INTEGRATION, the instance under test.
      `URL`/`Name`/`Message`/`MatchingRules` only (my call).
    - The CVO HTTP client is **not** reused; our `FetchGraph` stays (unauthenticated,
      custom timeout/UA). Fetch decodes into `cincinnati.Graph`.
+   - Typed decoding of `matchingRules` drops any rule fields CVO's
+     `ClusterCondition` type doesn't know; forward-compatible rule fields are
+     NOT compared. Accepted consequence of decision 9 (Task 1 review).
    - Dependency weight accepted by user: direct import pulls CVO's module
      (openshift/api, library-go, …). Pin to a pseudo-version of master at
      review time (local clone at 85a631911).
