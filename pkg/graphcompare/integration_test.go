@@ -11,6 +11,12 @@ import (
 	"github.com/hongkailiu/test-go/pkg/graphcompare"
 )
 
+// TestGraphCompare compares the reference and candidate graphs for every
+// channel x arch combination. A requested CINCINNATI_COMPARE_VERSION that is
+// absent from both graphs of one combination only skips that combination
+// (it is expected for most channels when a prefix like "stable" is
+// expanded); the run fails only if every combination was skipped, i.e. the
+// version was found nowhere.
 func TestGraphCompare(t *testing.T) {
 	if os.Getenv("CINCINNATI_COMPARE") != "1" {
 		t.Skip("set CINCINNATI_COMPARE=1 to run live graph comparison")
@@ -40,8 +46,15 @@ func TestGraphCompare(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if len(channels) == 0 || len(cfg.Archs) == 0 {
+		t.Fatal("no channel×arch combinations to compare")
+	}
+
+	var combos, combosSkipped int
+	var lastUsageErr error
 	for _, channel := range channels {
 		for _, arch := range cfg.Archs {
+			combos++
 			reference, err := graphcompare.FetchGraph(ctx, nil, cfg.Reference, channel, arch)
 			if err != nil {
 				t.Errorf("%s/%s: fetch reference: %v", channel, arch, err)
@@ -57,7 +70,10 @@ func TestGraphCompare(t *testing.T) {
 			if err != nil {
 				var usageErr *graphcompare.UsageError
 				if errors.As(err, &usageErr) {
-					t.Fatalf("%s/%s: %v", channel, arch, err)
+					t.Logf("%s/%s: %v — skipping this combination", channel, arch, err)
+					combosSkipped++
+					lastUsageErr = err
+					continue
 				}
 				t.Errorf("%s/%s: compare: %v", channel, arch, err)
 				continue
@@ -71,5 +87,8 @@ func TestGraphCompare(t *testing.T) {
 				t.Errorf("%s/%s: %d diff(s) across %d compared node(s)", channel, arch, len(res.Diffs), res.ComparedNodes)
 			}
 		}
+	}
+	if combos > 0 && combosSkipped == combos {
+		t.Fatalf("no combination could be compared: %v", lastUsageErr)
 	}
 }

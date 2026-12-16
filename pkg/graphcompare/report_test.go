@@ -106,3 +106,15 @@ func TestWriteReportExactlyCapNoMore(t *testing.T) {
 		t.Errorf("unexpected 'more' at exactly the cap:\n%s", out)
 	}
 }
+
+func TestWriteReportDiffsWithZeroComparedNodes(t *testing.T) {
+	var b strings.Builder
+	WriteReport(&b, &Result{Channel: "stable", Arch: "multi", Diffs: makeDiffs(2)})
+	out := b.String()
+	if strings.Contains(out, "no nodes compared") {
+		t.Errorf("diffs hidden behind 'no nodes compared':\n%s", out)
+	}
+	if got := len(diffLines(out)); got != 2 {
+		t.Errorf("got %d diff lines, want 2:\n%s", got, out)
+	}
+}

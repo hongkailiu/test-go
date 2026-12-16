@@ -16,7 +16,7 @@ func WriteReport(w io.Writer, res *Result) {
 	case res.BothEmpty:
 		fmt.Fprintln(w, "EMPTY (both graphs empty)")
 		return
-	case res.ComparedNodes == 0:
+	case res.OK() && res.ComparedNodes == 0:
 		fmt.Fprintln(w, "no nodes compared")
 		return
 	case res.OK():
